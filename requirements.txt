@@ -16,7 +16,7 @@ httpx==0.28.1
 fastapi==0.165.0 
 isort==9.0.2 
 mypy==2.4.1
-pydantic-settings==2.16.2 
+pydantic-settings==2.16.3 
 python-dotenv==1.2.4 
 PyJWT==2.15.1
 python-slugify==9.2.0
