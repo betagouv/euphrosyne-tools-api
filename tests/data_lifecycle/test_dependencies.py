@@ -1,3 +1,4 @@
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -192,3 +193,46 @@ def test_fetch_project_lifecycle_unavailable_without_token(
 
     assert exc.value.status_code == 503
     get_mock.assert_not_called()
+
+
+# Sentry reports the 503 itself: an ERROR log would create a second issue
+# for the same failure.
+def test_fetch_project_lifecycle_unavailable_logs_no_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    monkeypatch.setenv("EUPHROSYNE_BACKEND_URL", "https://backend.example")
+
+    with (
+        patch(
+            "data_lifecycle.dependencies.get_euphrosyne_backend_token",
+            return_value="token",
+        ),
+        patch(
+            "data_lifecycle.dependencies.requests.get",
+            side_effect=requests.Timeout,
+        ),
+        patch("data_lifecycle.dependencies.time.sleep"),
+        pytest.raises(HTTPException) as exc,
+    ):
+        fetch_project_lifecycle("project-01")
+
+    assert exc.value.status_code == 503
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_fetch_project_lifecycle_without_token_logs_no_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    monkeypatch.setenv("EUPHROSYNE_BACKEND_URL", "https://backend.example")
+
+    with (
+        patch(
+            "data_lifecycle.dependencies.get_euphrosyne_backend_token",
+            side_effect=EuphrosyneTokenError("timed out"),
+        ),
+        pytest.raises(HTTPException) as exc,
+    ):
+        fetch_project_lifecycle("project-01")
+
+    assert exc.value.status_code == 503
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]

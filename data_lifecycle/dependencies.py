@@ -21,7 +21,8 @@ def fetch_project_lifecycle(project_slug: str) -> LifecycleState:
     try:
         token = get_euphrosyne_backend_token()
     except EuphrosyneTokenError as error:
-        logger.error("failed to fetch project data lifecycle.\nReason:\n%s", error)
+        # Warning only: Sentry already reports the 503 raised below.
+        logger.warning("failed to fetch project data lifecycle.\nReason:\n%s", error)
         raise HTTPException(
             status_code=503,
             detail="Euphrosyne did not issue a token (fetch_project_lifecycle)",
@@ -79,9 +80,8 @@ def fetch_project_lifecycle(project_slug: str) -> LifecycleState:
         if retry < FETCH_PROJECT_LIFECYCLE_RETRIES:
             time.sleep(1)
 
-    logger.error(
-        "failed to fetch project data lifecycle.",
-    )
+    # Warning only: Sentry already reports the 503 raised below.
+    logger.warning("failed to fetch project data lifecycle.")
     raise HTTPException(
         status_code=503,
         detail="Storage backend is unavailable (fetch_project_lifecycle)",
