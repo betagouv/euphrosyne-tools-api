@@ -12,7 +12,7 @@ azure-storage-blob==12.31.1
 azure-storage-file-share==12.27.1
 black==26.10.1
 h5grove @ git+https://github.com/wiwski/h5grove.git@feature/filepath-resolver
-httpx==0.28.1
+httpx==0.29.0
 fastapi==0.165.0 
 isort==9.0.2 
 mypy==2.4.1
