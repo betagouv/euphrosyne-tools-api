@@ -12,7 +12,6 @@ from jwt import PyJWKClient, PyJWKClientConnectionError, PyJWTError
 from pydantic import BaseModel
 from slugify import slugify
 
-from clients.azure import VaultClient
 from exceptions import NoProjectMembershipException
 
 load_dotenv()
@@ -42,7 +41,6 @@ JWKS_UNAVAILABLE_EXCEPTION = HTTPException(
 EUPHROSYNE_BACKEND_USER = "euphrosyne"
 
 api_key_header_auth = APIKeyHeader(name="X-API-KEY", auto_error=False)
-api_key_query_auth = APIKeyQuery(name="api_key")
 token_query_auth = APIKeyQuery(name="token")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
 
@@ -136,20 +134,6 @@ def verify_is_euphrosyne_backend_or_admin(
         return
 
     raise HTTPException(status_code=403, detail="Not allowed")
-
-
-def verify_has_azure_permission(api_key: str | None = Depends(api_key_query_auth)):
-    """
-    For euphrosyne tools - Azure communication. Token is passed in the URL and checked
-    aginst an Azure key vault.
-    """
-    if not api_key:
-        raise HTTPException(status_code=403, detail="Not allowed")
-    secret_api_token = VaultClient(
-        f"{os.getenv('AZURE_RESOURCE_PREFIX')}-key-vault"
-    ).get_secret_value("secret-api-key")
-    if secret_api_token.value != api_key:
-        raise HTTPException(status_code=403, detail="Not allowed")
 
 
 def verify_path_permission(path: str, token: str | None = Depends(token_query_auth)):
