@@ -21,7 +21,6 @@ from auth import (
     get_current_user,
     verify_admin_permission,
     verify_eros_query_url_jwt,
-    verify_has_azure_permission,
     verify_is_euphrosyne_backend,
     verify_is_euphrosyne_backend_or_admin,
     verify_path_permission,
@@ -227,24 +226,6 @@ async def test_backend_token_acts_as_an_administrator():
 
     assert user.id == "euphrosyne"
     assert user.is_admin
-
-
-@pytest.mark.parametrize("token", ["", None, "right", "wrong"])
-def test_verify_has_azure_permission(
-    token: str | None, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setenv("AZURE_RESOURCE_PREFIX", "prefix")
-    with patch("auth.VaultClient") as vault_client_mock:
-        vault_client_mock.return_value.get_secret_value.return_value.value = "right"
-        if token != "right":
-            with pytest.raises(HTTPException):
-                verify_has_azure_permission()
-        else:
-            verify_has_azure_permission(token)
-        vault_client_mock.assert_called_with("prefix-key-vault")
-        vault_client_mock.return_value.get_secret_value.assert_called_with(
-            "secret-api-key"
-        )
 
 
 def test_verify_path_permission_with_valid_token():

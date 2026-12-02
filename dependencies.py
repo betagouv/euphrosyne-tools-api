@@ -9,7 +9,6 @@ from clients.azure import (
     BlobDataAzureClient,
     ConfigAzureClient,
     DataAzureClient,
-    InfraAzureClient,
     VMAzureClient,
 )
 from clients.azure.images import ImageStorageClient
@@ -82,11 +81,6 @@ def get_project_data_client(
 @lru_cache
 def get_config_azure_client():
     return ConfigAzureClient()
-
-
-@lru_cache
-def get_infra_azure_client():
-    return InfraAzureClient()
 
 
 @lru_cache

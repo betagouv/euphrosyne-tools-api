@@ -15,7 +15,6 @@ def clear_dependency_caches():
     dependencies.get_hot_project_data_client.cache_clear()
     dependencies.get_vm_azure_client.cache_clear()
     dependencies.get_config_azure_client.cache_clear()
-    dependencies.get_infra_azure_client.cache_clear()
     dependencies.get_guacamole_client.cache_clear()
     dependencies.get_image_storage_client.cache_clear()
     yield
@@ -23,7 +22,6 @@ def clear_dependency_caches():
     dependencies.get_hot_project_data_client.cache_clear()
     dependencies.get_vm_azure_client.cache_clear()
     dependencies.get_config_azure_client.cache_clear()
-    dependencies.get_infra_azure_client.cache_clear()
     dependencies.get_guacamole_client.cache_clear()
     dependencies.get_image_storage_client.cache_clear()
 
