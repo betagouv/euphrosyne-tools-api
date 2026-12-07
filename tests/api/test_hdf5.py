@@ -5,6 +5,7 @@ Some routes may be tested in tests.main
 from unittest import mock
 
 import h5py  # type: ignore[import-untyped]
+import numpy as np
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -107,3 +108,26 @@ def test_serves_paths_without_redirect(
 
     assert response.status_code == 200
     assert response.json() == ["/", "/values"]
+
+
+@mock.patch(
+    "api.hdf5.RunDataTypeRef.from_path",
+    new=mock.MagicMock(return_value=RunDataTypeRef("project-01", "run-01", "raw_data")),
+)
+@mock.patch("api.hdf5.DataAzureClient")
+def test_meta_returns_compound_members_as_array(
+    data_azure_client_mock: mock.MagicMock, tmp_path, client: TestClient
+):
+    """H5Web parses members as an array and fails on the whole group otherwise."""
+    filepath = tmp_path / "compound.h5"
+    with h5py.File(filepath, "w") as f:
+        f["compound"] = np.array([(1, 2.5)], dtype=[("id", "i4"), ("val", "f8")])
+    resolve_filepath.cache_clear()
+    data_azure_client_mock.return_value.download_run_file.return_value = str(filepath)
+
+    response = client.get(
+        "/hdf5/meta?file=/filepath&path=/compound", follow_redirects=False
+    )
+
+    members = response.json()["type"]["members"]
+    assert [member["name"] for member in members] == ["id", "val"]

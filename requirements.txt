@@ -10,7 +10,7 @@ azure-mgmt-web==11.0.1
 azure-storage-blob==12.31.1
 azure-storage-file-share==12.27.1
 black==26.10.1
-h5grove @ git+https://github.com/wiwski/h5grove.git@feature/filepath-resolver
+h5grove @ git+https://github.com/wiwski/h5grove.git@4b527997745bef72484c94c267a2979fe2e1d9a4
 httpx==0.29.0
 fastapi==0.165.0 
 isort==9.0.2 
