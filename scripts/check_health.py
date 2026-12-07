@@ -7,22 +7,18 @@ and correctly set up ; send an alert otherwise.
 import dataclasses
 import os
 
-import sentry_sdk
 from azure.core.exceptions import ClientAuthenticationError
 from azure.identity import DefaultAzureCredential
 from dotenv import load_dotenv
 
 from clients.guacamole import GuacamoleAuthenticationError, GuacamoleClient
+from sentry_config import init_sentry
 
 from . import get_logger
 
 load_dotenv()
 
-sentry_sdk.init(
-    dsn=os.getenv("SENTRY_DSN"),
-    traces_sample_rate=0.1,
-    environment=os.getenv("EUPHROSYNE_TOOLS_ENVIRONMENT", "dev"),
-)
+init_sentry()
 
 logger = get_logger(__name__)
 

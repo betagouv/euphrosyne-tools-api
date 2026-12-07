@@ -1,6 +1,5 @@
 import os
 
-import sentry_sdk
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -8,12 +7,9 @@ from fastapi.responses import JSONResponse
 from api import config, connect, data, deployments, eros, hdf5, images, vms
 from exceptions import NoProjectMembershipException, StorageWriteNotAllowedError
 from path import IncorrectDataFilePath
+from sentry_config import init_sentry
 
-sentry_sdk.init(
-    dsn=os.getenv("SENTRY_DSN"),
-    traces_sample_rate=0.1,
-    environment=os.getenv("EUPHROSYNE_TOOLS_ENVIRONMENT", "dev"),
-)
+init_sentry()
 
 app = FastAPI()
 
