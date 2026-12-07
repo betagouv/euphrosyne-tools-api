@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import io
 import os
 from collections.abc import AsyncIterator
@@ -39,7 +38,11 @@ from .data import (
     _get_projects_path,
 )
 from .stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
-from .utils import get_download_content_disposition, iterate_blocking
+from .utils import (
+    ChunkCache,
+    get_download_content_disposition,
+    iterate_blocking,
+)
 
 
 class AzureBlobFile(io.BytesIO):
@@ -50,7 +53,7 @@ class AzureBlobFile(io.BytesIO):
 
     def __init__(self, blob_client: BlobClient) -> None:
         self.blob_client = blob_client
-        self._read_chunk_cached = functools.lru_cache(maxsize=128)(self._read_chunk)
+        self._chunk_cache = ChunkCache()
         super().__init__()
 
     @property
@@ -77,7 +80,10 @@ class AzureBlobFile(io.BytesIO):
             if remaining <= 0:
                 return b""
             length = min(size, remaining)
-        content = self._read_chunk_cached(self._offset, length)
+        offset = self._offset
+        content = self._chunk_cache.get_or_read(
+            (offset, length), lambda: self._read_chunk(offset, length)
+        )
         self._offset += len(content)
         return content
 

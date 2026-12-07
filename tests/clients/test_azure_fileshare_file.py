@@ -1,4 +1,5 @@
 import io
+import typing
 from io import SEEK_CUR, SEEK_END, SEEK_SET
 from unittest import mock
 
@@ -7,6 +8,7 @@ import pytest
 from azure.storage.fileshare import ShareFileClient
 
 from clients.azure.data import AzureFileShareFile
+from clients.azure.utils import ChunkCache
 
 
 def make_file(content: bytes) -> AzureFileShareFile:
@@ -167,3 +169,50 @@ def test_hdf5_reads_through_file_client():
 
     assert file_client.download_file.called
     file_client.get_file_properties.assert_called_once_with()
+
+
+def test_read_caches_small_chunks(
+    file: AzureFileShareFile, file_client: mock.MagicMock
+):
+    assert file.read(10) == bytes(range(10))
+    file.seek(0)
+    assert file.read(10) == bytes(range(10))
+    file_client.download_file.assert_called_once_with(offset=0, length=10)
+
+
+def test_read_does_not_cache_large_chunks():
+    content = bytes(2 * 1024 * 1024)
+    large_file = make_file(content)
+    large_file_client = typing.cast(mock.MagicMock, large_file.file_client)
+    large_file._chunk_cache = ChunkCache(max_bytes=1024, max_chunk_bytes=512)
+
+    large_file.read(1024)
+    large_file.seek(0)
+    large_file.read(1024)
+
+    assert large_file_client.download_file.call_count == 2
+    assert large_file._chunk_cache.size == 0
+
+
+def test_chunk_cache_is_bounded_in_bytes():
+    cache = ChunkCache(max_bytes=10, max_chunk_bytes=4)
+    reads = []
+
+    def reader(key, size):
+        def read():
+            reads.append(key)
+            return bytes(size)
+
+        return read
+
+    for key in range(5):
+        cache.get_or_read(key, reader(key, 4))
+    assert cache.size <= 10
+
+    cache.get_or_read(4, reader(4, 4))  # most recent: still cached
+    cache.get_or_read(0, reader(0, 4))  # oldest: evicted, read again
+    assert reads == [0, 1, 2, 3, 4, 0]
+
+    cache.get_or_read("big", reader("big", 5))
+    cache.get_or_read("big", reader("big", 5))
+    assert reads[-2:] == ["big", "big"]

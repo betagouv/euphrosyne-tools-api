@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import functools
 import io
 import os
 from datetime import UTC, datetime, timedelta
@@ -40,7 +39,7 @@ from ..data_models import (
 )
 from ._storage import BaseStorageAzureClient
 from .stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
-from .utils import get_download_content_disposition
+from .utils import ChunkCache, get_download_content_disposition
 
 load_dotenv()
 
@@ -69,6 +68,7 @@ class AzureFileShareFile(io.BytesIO):
         self.file_client = file_client
         self._offset = 0
         self._content_length: int | None = None
+        self._chunk_cache = ChunkCache()
         super().__init__()
 
     @property
@@ -78,7 +78,6 @@ class AzureFileShareFile(io.BytesIO):
             self._content_length = self.file_client.get_file_properties().size
         return self._content_length
 
-    @functools.lru_cache  # noqa: B019
     def _read_chunk(self, offset: int, length: int) -> bytes:
         return self.file_client.download_file(offset=offset, length=length).readall()
 
@@ -89,7 +88,10 @@ class AzureFileShareFile(io.BytesIO):
         if remaining <= 0:
             return b""
         length = remaining if size is None or size < 0 else min(size, remaining)
-        content = self._read_chunk(self._offset, length)
+        offset = self._offset
+        content = self._chunk_cache.get_or_read(
+            (offset, length), lambda: self._read_chunk(offset, length)
+        )
         self._offset += len(content)
         return content
 
