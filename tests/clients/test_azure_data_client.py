@@ -15,6 +15,7 @@ from pytest import MonkeyPatch
 
 from clients.azure import DataAzureClient
 from clients.azure.data import FolderCreationError
+from clients.azure.stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
 from clients.data_client import ProjectDataDirectoryNotFound
 from clients.data_models import ProjectFile
 from data_lifecycle.storage_types import StorageRole
@@ -1016,3 +1017,27 @@ def test_get_run_files_folders_lists_sub_folder(
     list_files_mock.assert_called_once_with(
         "projects/project/runs/run1/raw_data/sub/dir"
     )
+
+
+@patch("clients.azure.data.ShareFileClient")
+def test_iter_directory_files_async_bounds_download_segment_size(
+    share_file_client: MagicMock, client: DataAzureClient
+):
+    async def list_files(_dir_path):
+        yield ProjectFile(name="file.txt", path="dir/file.txt", size=1)
+
+    async def collect():
+        files = client._iter_directory_files_async("dir")
+        downloads = [download async for download in files]
+        for download in downloads:
+            download.close()
+        return downloads
+
+    with patch.object(client, "_list_files_recursive_async", list_files):
+        downloads = asyncio.run(collect())
+
+    assert len(downloads) == 1
+    kwargs = share_file_client.from_connection_string.call_args[1]
+    assert kwargs["file_path"] == "dir/file.txt"
+    assert kwargs["max_single_get_size"] == RUN_DATA_DOWNLOAD_SEGMENT_SIZE
+    assert kwargs["max_chunk_get_size"] == RUN_DATA_DOWNLOAD_SEGMENT_SIZE

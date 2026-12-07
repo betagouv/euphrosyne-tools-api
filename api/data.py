@@ -24,7 +24,11 @@ from clients.azure.data import (
     ProjectDocumentsNotFound,
     RunDataNotFound,
 )
-from clients.azure.stream import stream_zip_from_azure_files_async
+from clients.azure.stream import (
+    release_after_stream,
+    run_data_zip_limiter,
+    stream_zip_from_azure_files_async,
+)
 from clients.data_models import ProjectFileOrDirectory
 from data_lifecycle import models
 from data_lifecycle.operation import (
@@ -97,14 +101,24 @@ async def zip_project_run_data(
         )
     except RunDataNotFound:
         raise HTTPException(status_code=404, detail="Run data not found.")
+    slot = run_data_zip_limiter.try_acquire()
+    if slot is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Too many run data downloads in progress, retry later.",
+            headers={"Retry-After": "30"},
+        )
     timestamp = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
     if data_request:
         # If request come from a data request, log it in Euphrosyne
         background_tasks.add_task(
             post_data_access_event, str(path), data_request=data_request
         )
+    # The slot is freed when the stream ends; the background task also frees it
+    # if the stream is never started (release is idempotent).
+    background_tasks.add_task(slot.release)
     return StreamingResponse(
-        stream_zip_from_azure_files_async(files),
+        release_after_stream(stream_zip_from_azure_files_async(files), slot),
         media_type="application/zip",
         headers={
             "Content-Disposition": f"attachment; filename={ref.run_name}-{timestamp}.zip"

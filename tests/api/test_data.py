@@ -19,10 +19,16 @@ from auth import (
     verify_path_permission,
 )
 from clients.azure.data import FolderCreationError, RunDataNotFound
+from clients.azure.stream import ZipStreamLimiter
 from data_lifecycle import operation as lifecycle_operation
 from dependencies import get_hot_project_data_client, get_project_data_client
 from hooks.euphrosyne import post_data_access_event
 from path import IncorrectDataFilePath
+
+
+async def _async_bytes(text: str):
+    for character in text:
+        yield character.encode()
 
 
 @pytest.fixture(autouse=True)
@@ -314,7 +320,7 @@ def test_zip_project_run_data(
     with patch(
         "api.data.stream_zip_from_azure_files_async"
     ) as stream_zip_from_azure_files_mock:
-        stream_zip_from_azure_files_mock.return_value = (s.encode() for s in "abc")
+        stream_zip_from_azure_files_mock.return_value = _async_bytes("abc")
         response = client.get(
             "/data/run-data-zip?token=token&path=projects/project-01/runs/runur/raw_data"
         )
@@ -347,15 +353,52 @@ def test_zip_project_run_data_with_data_request(
         ) as stream_zip_from_azure_files_mock,
     ):
         decode_jwt_mock.return_value = {"data_request": "12"}
-        stream_zip_from_azure_files_mock.return_value = (s.encode() for s in "abc")
+        stream_zip_from_azure_files_mock.return_value = _async_bytes("abc")
         response = client.get(
             "/data/run-data-zip?token=token&path=projects/project-01/runs/runur/raw_data&data_request=12"
         )
 
     assert response.status_code == 200
-    assert add_background_task_mock.call_count == 1
-    assert add_background_task_mock.call_args[0][0] == post_data_access_event
-    assert add_background_task_mock.call_args[1]["data_request"] == "12"
+    data_access_calls = [
+        c
+        for c in add_background_task_mock.call_args_list
+        if c[0][0] == post_data_access_event
+    ]
+    assert len(data_access_calls) == 1
+    assert data_access_calls[0][1]["data_request"] == "12"
+
+
+@patch("auth._decode_path_jwt", MagicMock(return_value={}))
+def test_zip_project_run_data_refuses_when_too_many_streams(
+    app: FastAPI, client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    app.dependency_overrides[verify_path_permission] = lambda: MagicMock()
+    limiter = ZipStreamLimiter(limit=1)
+    busy_slot = limiter.try_acquire()
+    with (
+        patch("api.data.run_data_zip_limiter", limiter),
+        patch(
+            "api.data.stream_zip_from_azure_files_async"
+        ) as stream_zip_from_azure_files_mock,
+    ):
+        stream_zip_from_azure_files_mock.return_value = _async_bytes("abc")
+        response = client.get(
+            "/data/run-data-zip?token=token&path=projects/project-01/runs/runur/raw_data"
+        )
+        assert response.status_code == 503
+        assert response.headers.get("Retry-After") == "30"
+
+        assert busy_slot is not None
+        busy_slot.release()
+        response = client.get(
+            "/data/run-data-zip?token=token&path=projects/project-01/runs/runur/raw_data"
+        )
+        assert response.status_code == 200
+        assert response.content == b"abc"
+
+    # The slot is freed once the stream has been sent.
+    assert limiter.active == 0
 
 
 def test_generate_signed_url_for_path_with_expiration(
