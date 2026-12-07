@@ -9,6 +9,7 @@ from clients.azure.blob_data import BlobDataAzureClient
 from clients.azure.data import FolderCreationError, RunDataNotFound
 from clients.data_client import ProjectDataDirectoryNotFound
 from data_lifecycle.storage_types import StorageRole
+from path import IncorrectDataFilePath
 
 
 def _mock_blob_base_init(self, container_name: str):
@@ -470,4 +471,39 @@ def test_rename_directory_ignores_sibling_prefixed_destination(
     copy_blob_mock.assert_called_once_with(
         "projects/my-project/runs/run1/file.txt",
         "projects/my-project/runs/run10/file.txt",
+    )
+
+
+@pytest.mark.parametrize(
+    "folder",
+    ["/projects/other/runs/run1/raw_data", "../../../other", "sub/../../x"],
+)
+def test_get_run_files_folders_refuses_folder_outside_run_data(
+    hot_client: BlobDataAzureClient,
+    monkeypatch: MonkeyPatch,
+    folder: str,
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    hot_client.container_client = MagicMock()
+
+    with pytest.raises(IncorrectDataFilePath):
+        hot_client.get_run_files_folders("My Project", "run1", "raw_data", folder)
+
+    hot_client.container_client.list_blob_names.assert_not_called()
+    hot_client.container_client.walk_blobs.assert_not_called()
+
+
+def test_get_run_files_folders_lists_sub_folder(
+    hot_client: BlobDataAzureClient,
+    monkeypatch: MonkeyPatch,
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    hot_client.container_client = MagicMock()
+    hot_client.container_client.list_blob_names.return_value = iter([])
+
+    with pytest.raises(RunDataNotFound):
+        hot_client.get_run_files_folders("My Project", "run1", "raw_data", "sub/dir/")
+
+    hot_client.container_client.list_blob_names.assert_called_once_with(
+        name_starts_with="projects/my-project/runs/run1/raw_data/sub/dir/"
     )

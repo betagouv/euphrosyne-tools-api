@@ -18,6 +18,7 @@ from clients.azure.data import FolderCreationError
 from clients.data_client import ProjectDataDirectoryNotFound
 from clients.data_models import ProjectFile
 from data_lifecycle.storage_types import StorageRole
+from path import IncorrectDataFilePath
 
 from ..mocks.azure import factories as azure_factories
 
@@ -988,3 +989,30 @@ def test__iter_directory_files_directory(
             mock_file_client.from_connection_string.call_args_list[0][1]["file_path"]
             == "/1"
         )
+
+
+@pytest.mark.parametrize(
+    "folder",
+    ["/projects/other/runs/run1/raw_data", "../../../other", "sub/../../x"],
+)
+def test_get_run_files_folders_refuses_folder_outside_run_data(
+    client: DataAzureClient, monkeypatch: MonkeyPatch, folder: str
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    with (
+        patch.object(client, "_list_files") as list_files_mock,
+        pytest.raises(IncorrectDataFilePath),
+    ):
+        client.get_run_files_folders("project", "run1", "raw_data", folder)
+    list_files_mock.assert_not_called()
+
+
+def test_get_run_files_folders_lists_sub_folder(
+    client: DataAzureClient, monkeypatch: MonkeyPatch
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    with patch.object(client, "_list_files", return_value=[]) as list_files_mock:
+        client.get_run_files_folders("project", "run1", "raw_data", "sub/dir")
+    list_files_mock.assert_called_once_with(
+        "projects/project/runs/run1/raw_data/sub/dir"
+    )

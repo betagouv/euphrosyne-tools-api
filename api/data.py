@@ -36,7 +36,7 @@ from data_lifecycle.operation import (
 from data_lifecycle.storage_types import StorageRole
 from dependencies import get_hot_project_data_client, get_project_data_client
 from hooks.euphrosyne import post_data_access_event
-from path import ProjectDocumentRef, RunDataTypeRef
+from path import IncorrectDataFilePath, ProjectDocumentRef, RunDataTypeRef
 
 router = APIRouter(prefix="/data", tags=["data"])
 
@@ -127,6 +127,8 @@ def list_run_data(
 ):
     try:
         return azure_client.get_run_files_folders(project_slug, run_name, data_type, folder)  # type: ignore
+    except IncorrectDataFilePath as error:
+        raise HTTPException(status_code=400, detail=error.message) from error
     except RunDataNotFound:
         return JSONResponse(
             {"detail": "Run data not found"},

@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 from slugify import slugify
 
 from data_lifecycle.storage_types import StorageRole
+from path import join_run_data_folder
 
 # pylint: disable=wrong-import-position
 from ..data_client import AbstractDataClient, ProjectDataDirectoryNotFound
@@ -176,8 +177,7 @@ class DataAzureClient(BaseStorageAzureClient, AbstractDataClient):
             projects_path_prefix, project_name, "runs", run_name, data_type
         )
 
-        if folder is not None:
-            dir_path = os.path.join(dir_path, folder)
+        dir_path = join_run_data_folder(dir_path, folder)
 
         try:
             return self._list_files(dir_path)
