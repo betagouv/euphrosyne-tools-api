@@ -327,3 +327,39 @@ def test_wait_for_deploy_when_failed():
             guacamole_client=guacamole_client_mock,
         )
         guacamole_client_mock.create_connection.assert_not_called()
+
+
+def test_get_connection_link_removes_permissions_of_other_projects(
+    app: FastAPI, client: TestClient
+):
+    guacamole_client_mock = MagicMock(
+        get_connection_by_name=MagicMock(return_value="1"),
+        generate_connection_link=MagicMock(return_value="url"),
+    )
+    app.dependency_overrides[get_guacamole_client] = lambda: guacamole_client_mock
+
+    response = client.get("/connect/project_01")
+
+    assert response.status_code == 200
+    guacamole_client_mock.remove_user_from_other_connections.assert_called_once_with(
+        "1", allowed_connection_names={"project-01"}
+    )
+    # Permissions are cleaned before the connection link (and its token) is made.
+    method_names = [call[0] for call in guacamole_client_mock.method_calls]
+    assert method_names.index("remove_user_from_other_connections") < (
+        method_names.index("generate_connection_link")
+    )
+
+
+def test_get_connection_link_keeps_admin_permissions(app: FastAPI, client: TestClient):
+    guacamole_client_mock = MagicMock(
+        get_connection_by_name=MagicMock(return_value="1"),
+        generate_connection_link=MagicMock(return_value="url"),
+    )
+    app.dependency_overrides[get_guacamole_client] = lambda: guacamole_client_mock
+    app.dependency_overrides[get_current_user] = get_admin_user_override
+
+    response = client.get("/connect/project_01")
+
+    assert response.status_code == 200
+    guacamole_client_mock.remove_user_from_other_connections.assert_not_called()

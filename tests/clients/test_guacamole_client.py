@@ -245,3 +245,128 @@ def test_vm_to_shutdown(client: GuacamoleClient):
             kill_no_connection=True,
         )
         assert projects_to_shutdown == ["update-setup-clone"]
+
+
+def test_get_user_connection_ids(client: GuacamoleClient):
+    response = MagicMock(
+        ok=True,
+        json=MagicMock(
+            return_value={
+                "connectionPermissions": {"1": ["READ"], "2": ["UPDATE"]},
+                "systemPermissions": [],
+            }
+        ),
+    )
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        requests_mock.get.return_value = response
+        assert client.get_user_connection_ids("username") == ["1"]
+        url = requests_mock.get.call_args[0][0]
+        assert "/api/session/data/mysql/users/username/permissions" in url
+
+
+def test_get_user_connection_ids_raises_on_http_error(client: GuacamoleClient):
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        requests_mock.get.return_value = MagicMock(ok=False, status_code=500)
+        with pytest.raises(GuacamoleHttpError):
+            client.get_user_connection_ids("username")
+
+
+def _permissions_response(connection_ids: list[str]):
+    return MagicMock(
+        ok=True,
+        json=MagicMock(
+            return_value={
+                "connectionPermissions": {
+                    connection_id: ["READ"] for connection_id in connection_ids
+                }
+            }
+        ),
+    )
+
+
+def test_remove_user_from_other_connections_sends_remove(client: GuacamoleClient):
+    connections_response = MagicMock(
+        json=MagicMock(return_value=GUACAMOLE_CONNECTION_LIST_RESPONSE)
+    )
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        # "1" is "test", "2" is "test-02", "99" no longer exists.
+        requests_mock.get.side_effect = [
+            _permissions_response(["1", "2", "99"]),
+            connections_response,
+        ]
+        requests_mock.patch.return_value = MagicMock(ok=True)
+
+        removed = client.remove_user_from_other_connections(
+            "username", allowed_connection_names={"test-02"}
+        )
+
+        assert removed == ["1", "99"]
+        url, data = requests_mock.patch.call_args
+        assert "/api/session/data/mysql/users/username/permissions" in url[0]
+        assert data["json"] == [
+            {"op": "remove", "path": "/connectionPermissions/1", "value": "READ"},
+            {"op": "remove", "path": "/connectionPermissions/99", "value": "READ"},
+        ]
+
+
+def test_remove_user_from_other_connections_keeps_allowed(client: GuacamoleClient):
+    connections_response = MagicMock(
+        json=MagicMock(return_value=GUACAMOLE_CONNECTION_LIST_RESPONSE)
+    )
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        requests_mock.get.side_effect = [
+            _permissions_response(["1", "2"]),
+            connections_response,
+        ]
+
+        removed = client.remove_user_from_other_connections(
+            "username", allowed_connection_names={"test", "test-02"}
+        )
+
+        assert removed == []
+        requests_mock.patch.assert_not_called()
+
+
+def test_remove_user_from_other_connections_without_permissions(
+    client: GuacamoleClient,
+):
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        requests_mock.get.return_value = _permissions_response([])
+
+        assert client.remove_user_from_other_connections("username", set()) == []
+        requests_mock.patch.assert_not_called()
+
+
+def test_remove_user_from_other_connections_raises_on_http_error(
+    client: GuacamoleClient,
+):
+    connections_response = MagicMock(
+        json=MagicMock(return_value=GUACAMOLE_CONNECTION_LIST_RESPONSE)
+    )
+    with (
+        patch.object(client, "_get_admin_token", return_value="token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        requests_mock.get.side_effect = [
+            _permissions_response(["1"]),
+            connections_response,
+        ]
+        requests_mock.patch.return_value = MagicMock(ok=False, status_code=500)
+
+        with pytest.raises(GuacamoleHttpError):
+            client.remove_user_from_other_connections("username", set())

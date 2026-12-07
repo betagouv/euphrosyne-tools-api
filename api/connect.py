@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
+from slugify import slugify
 
 from auth import User, get_current_user, verify_project_membership
 from clients.azure import VMAzureClient
@@ -32,6 +33,15 @@ def get_connection_link(
             {"detail": "Guacamole connection not found"}, status_code=404
         )
     guacamole_client.create_user_if_absent(str(current_user.id))
+    if not current_user.is_admin:
+        # Keep the user's Guacamole permissions in line with their current
+        # projects: the link returned below opens every permitted connection.
+        guacamole_client.remove_user_from_other_connections(
+            str(current_user.id),
+            allowed_connection_names={
+                slugify(project.slug) for project in current_user.projects
+            },
+        )
     guacamole_client.assign_user_to_connection(connection_id, str(current_user.id))
     connection_link = guacamole_client.generate_connection_link(
         connection_id, str(current_user.id)

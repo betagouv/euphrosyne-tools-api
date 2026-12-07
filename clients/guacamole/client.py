@@ -73,15 +73,16 @@ class GuacamoleClient:
             os.environ["GUACAMOLE_ADMIN_PASSWORD"],
         )
 
-    def get_connection_by_name(self, name: str) -> str:
-        token = self._get_admin_token()
+    def _list_connections(self, token: str) -> GuacamoleConnectionsListResponse:
         response = requests.get(
             f"{self._guamacole_root_url}/api/session/data/mysql/connections?token={token}",
             timeout=5,
         )
-        parsed_response = GuacamoleConnectionsListResponse.model_validate(
-            response.json()
-        )
+        return GuacamoleConnectionsListResponse.model_validate(response.json())
+
+    def get_connection_by_name(self, name: str) -> str:
+        token = self._get_admin_token()
+        parsed_response = self._list_connections(token)
 
         for conn_id in parsed_response:
             conn = parsed_response[conn_id]
@@ -89,6 +90,59 @@ class GuacamoleClient:
                 return conn.identifier
 
         raise GuacamoleConnectionNotFound(f"Connection {name} not found")
+
+    def get_user_connection_ids(self, username: str, token: str | None = None):
+        """Return the identifiers of the connections the user has a permission on."""
+        token = token or self._get_admin_token()
+        response = requests.get(
+            # pylint: disable=line-too-long
+            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}/permissions?token={token}",
+            timeout=5,
+        )
+        if not response.ok:
+            raise GuacamoleHttpError(f"{response.text} [{response.status_code}]")
+        permissions = response.json().get("connectionPermissions") or {}
+        return [
+            connection_id
+            for connection_id, values in permissions.items()
+            if "READ" in values
+        ]
+
+    def remove_user_from_other_connections(
+        self, username: str, allowed_connection_names: set[str]
+    ) -> list[str]:
+        """Remove the user's READ permission on every connection whose name is not
+        in `allowed_connection_names` (connections are named after projects).
+        Returns the identifiers of the connections removed."""
+        token = self._get_admin_token()
+        connection_ids = self.get_user_connection_ids(username, token=token)
+        if not connection_ids:
+            return []
+        connections = self._list_connections(token)
+        to_remove = [
+            connection_id
+            for connection_id in connection_ids
+            if connection_id not in connections.root
+            or connections[connection_id].name not in allowed_connection_names
+        ]
+        if not to_remove:
+            return []
+        response = requests.patch(
+            # pylint: disable=line-too-long
+            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}/permissions?token={token}",
+            json=[
+                GuacamoleUserPermissionInput(
+                    op="remove",
+                    path=f"/connectionPermissions/{connection_id}",
+                    value="READ",
+                ).model_dump(by_alias=True)
+                for connection_id in to_remove
+            ],
+            timeout=5,
+        )
+        if not response.ok:
+            raise GuacamoleHttpError(f"{response.text} [{response.status_code}]")
+        return to_remove
 
     def create_connection(
         self,
