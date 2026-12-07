@@ -8,6 +8,7 @@ from path import (
     ProjectRef,
     RunDataTypeRef,
     RunRef,
+    join_run_data_folder,
 )
 
 
@@ -173,3 +174,37 @@ def test_project_document_ref_from_path_raises_for_invalid_path(
     assert error.value.message == (
         "path must start with {projects_path_prefix}/<project_slug>/documents/"
     )
+
+
+@pytest.mark.parametrize(
+    ("folder", "expected"),
+    [
+        (None, "projects/p/runs/r/raw_data"),
+        ("", "projects/p/runs/r/raw_data"),
+        ("dir-1", "projects/p/runs/r/raw_data/dir-1"),
+        ("dir-1/sub dir/", "projects/p/runs/r/raw_data/dir-1/sub dir"),
+        ("dir-1//sub", "projects/p/runs/r/raw_data/dir-1/sub"),
+    ],
+)
+def test_join_run_data_folder(folder: str | None, expected: str):
+    assert join_run_data_folder("projects/p/runs/r/raw_data", folder) == expected
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "/projects/other/runs/r/raw_data",
+        "/",
+        "..",
+        "../../other",
+        "dir/../../other",
+        ".",
+        "./dir",
+        "dir\\..\\other",
+        "\\projects\\other",
+        "dir\x00",
+    ],
+)
+def test_join_run_data_folder_refuses_paths_outside_run_data(folder: str):
+    with pytest.raises(IncorrectDataFilePath):
+        join_run_data_folder("projects/p/runs/r/raw_data", folder)

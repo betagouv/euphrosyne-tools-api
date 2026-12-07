@@ -20,6 +20,7 @@ from azure.storage.blob import (
 )
 
 from data_lifecycle.storage_types import StorageRole
+from path import join_run_data_folder
 
 from ..data_client import AbstractDataClient, ProjectDataDirectoryNotFound
 from ..data_models import (
@@ -164,8 +165,7 @@ class BlobDataAzureClient(BlobAzureClient, AbstractDataClient):
         dir_path = os.path.join(
             _generate_base_dir_path(project_name), "runs", run_name, data_type
         )
-        if folder is not None:
-            dir_path = os.path.join(dir_path, folder)
+        dir_path = join_run_data_folder(dir_path, folder)
         if not self._path_exists(dir_path):
             raise RunDataNotFound()
         return self._list_files(dir_path)

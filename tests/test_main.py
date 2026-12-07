@@ -17,7 +17,7 @@ from dependencies import (
     get_project_data_client,
     get_vm_azure_client,
 )
-from path import IncorrectDataFilePath
+from path import IncorrectDataFilePath, join_run_data_folder
 from tests.conftest import get_current_user_override
 
 
@@ -327,3 +327,28 @@ def test_wait_for_deploy_when_failed():
             guacamole_client=guacamole_client_mock,
         )
         guacamole_client_mock.create_connection.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "folder",
+    ["/projects/project_02/runs/run_01/raw_data", "../../../project_02", "a/../.."],
+)
+def test_list_run_data_refuses_folder_outside_run_data(
+    app: FastAPI, client: TestClient, monkeypatch: pytest.MonkeyPatch, folder: str
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    data_client = MagicMock()
+
+    def get_run_files_folders(project_slug, run_name, data_type, folder):
+        return join_run_data_folder(
+            f"projects/{project_slug}/runs/{run_name}/{data_type}", folder
+        )
+
+    data_client.get_run_files_folders.side_effect = get_run_files_folders
+    app.dependency_overrides[get_project_data_client] = lambda: data_client
+
+    response = client.get(
+        "/data/project_01/runs/run_01/raw_data", params={"folder": folder}
+    )
+
+    assert response.status_code == 400
