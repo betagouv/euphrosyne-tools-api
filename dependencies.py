@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
+from slugify import slugify
 
 from clients.azure import (
     BlobDataAzureClient,
@@ -19,6 +20,19 @@ from data_lifecycle.models import LifecycleState
 from data_lifecycle.storage_resolver import resolve_backend
 from data_lifecycle.storage_types import StorageBackend, StorageRole
 from path import ProjectRef
+
+
+def get_project_slug(project_slug: str) -> str:
+    """Return the canonical form of the `project_slug` path parameter.
+
+    Project membership is checked on this form (`User.has_project`), so routes
+    must use it, not the raw value, for everything downstream (VM deployment,
+    Guacamole connection, configuration).
+    """
+    return slugify(project_slug)
+
+
+ProjectSlug = Annotated[str, Depends(get_project_slug)]
 
 
 @lru_cache

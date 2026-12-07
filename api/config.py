@@ -6,7 +6,7 @@ from auth import verify_admin_permission
 from clients import VMSizes
 from clients.azure.config import ConfigAzureClient
 from clients.azure.vm import VMAzureClient
-from dependencies import get_config_azure_client, get_vm_azure_client
+from dependencies import ProjectSlug, get_config_azure_client, get_vm_azure_client
 
 router = APIRouter(prefix="/config", tags=["config"])
 
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/config", tags=["config"])
     dependencies=[Depends(verify_admin_permission)],
 )
 def get_project_vm_size(
-    project_slug: str,
+    project_slug: ProjectSlug,
     config_client: ConfigAzureClient = Depends(get_config_azure_client),
 ):
     """Get VM size configuration of a project."""
@@ -30,7 +30,7 @@ def get_project_vm_size(
     dependencies=[Depends(verify_admin_permission)],
 )
 def edit_project_vm_size(
-    project_slug: str,
+    project_slug: ProjectSlug,
     config_client: ConfigAzureClient = Depends(get_config_azure_client),
     vm_size: VMSizes | Literal[""] = Body(embed=True),
 ):
@@ -46,7 +46,7 @@ def edit_project_vm_size(
     dependencies=[Depends(verify_admin_permission)],
 )
 def get_project_image_definition(
-    project_slug: str,
+    project_slug: ProjectSlug,
     config_client: ConfigAzureClient = Depends(get_config_azure_client),
 ):
     """Get VM size configuration of a project."""
@@ -61,7 +61,7 @@ def get_project_image_definition(
     dependencies=[Depends(verify_admin_permission)],
 )
 def edit_project_image_definition(
-    project_slug: str,
+    project_slug: ProjectSlug,
     image_definition: Annotated[str, Body()],
     config_client: ConfigAzureClient = Depends(get_config_azure_client),
     vm_client: VMAzureClient = Depends(get_vm_azure_client),

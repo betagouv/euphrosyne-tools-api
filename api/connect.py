@@ -5,14 +5,14 @@ from auth import User, get_current_user, verify_project_membership
 from clients.azure import VMAzureClient
 from clients.azure.vm import VMNotFound
 from clients.guacamole import GuacamoleClient, GuacamoleConnectionNotFound
-from dependencies import get_guacamole_client, get_vm_azure_client
+from dependencies import ProjectSlug, get_guacamole_client, get_vm_azure_client
 
 router = APIRouter(prefix="/connect", tags=["connect"])
 
 
 @router.get("/{project_slug}", dependencies=[Depends(verify_project_membership)])
 def get_connection_link(
-    project_slug: str,
+    project_slug: ProjectSlug,
     current_user: User = Depends(get_current_user),
     azure_client: VMAzureClient = Depends(get_vm_azure_client),
     guacamole_client: GuacamoleClient = Depends(get_guacamole_client),
