@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterable
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Callable, Hashable, Iterable
 from pathlib import Path
 from typing import TypeVar, cast
 from urllib.parse import quote
@@ -32,3 +33,39 @@ async def iterate_blocking(iterator: Iterable[_T]) -> AsyncIterator[_T]:
         if item is done:
             break
         yield cast(_T, item)
+
+
+class ChunkCache:
+    """LRU cache of the chunks read from one remote file, bounded in bytes.
+
+    h5py reads the same small blocks (metadata, b-tree nodes) many times while
+    serving one request: they are kept, up to `max_bytes` in all. Chunks larger
+    than `max_chunk_bytes` (dataset content) are never kept.
+    """
+
+    def __init__(
+        self,
+        max_bytes: int = 8 * 1024 * 1024,
+        max_chunk_bytes: int = 1024 * 1024,
+    ) -> None:
+        self.max_bytes = max_bytes
+        self.max_chunk_bytes = max_chunk_bytes
+        self._chunks: OrderedDict[Hashable, bytes] = OrderedDict()
+        self._size = 0
+
+    @property
+    def size(self) -> int:
+        return self._size
+
+    def get_or_read(self, key: Hashable, read: Callable[[], bytes]) -> bytes:
+        if key in self._chunks:
+            self._chunks.move_to_end(key)
+            return self._chunks[key]
+        content = read()
+        if len(content) <= self.max_chunk_bytes:
+            self._chunks[key] = content
+            self._size += len(content)
+            while self._size > self.max_bytes:
+                _, evicted = self._chunks.popitem(last=False)
+                self._size -= len(evicted)
+        return content

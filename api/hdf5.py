@@ -1,4 +1,3 @@
-import functools
 import os
 import pathlib
 
@@ -13,6 +12,18 @@ from path import RunDataTypeRef
 os.environ["HDF5_USE_FILE_LOCKING"] = "FALSE"
 
 import h5grove.fastapi_utils as h5grove_fastapi
+
+# Largest selection, in bytes, that /data and /stats read in memory.
+DEFAULT_MAX_SELECTION_BYTES = 128 * 1024 * 1024
+
+
+def get_max_selection_bytes() -> int:
+    """HDF5_MAX_SELECTION_BYTES, or DEFAULT_MAX_SELECTION_BYTES if unset or invalid."""
+    try:
+        value = int(os.environ["HDF5_MAX_SELECTION_BYTES"])
+    except (KeyError, ValueError):
+        return DEFAULT_MAX_SELECTION_BYTES
+    return value if value > 0 else DEFAULT_MAX_SELECTION_BYTES
 
 
 def verify_file_path(
@@ -46,9 +57,12 @@ for name, endpoint in {
     )
 
 
-@functools.lru_cache
 def resolve_filepath(filepath: str):
+    """Open a new file object for each request: it is not shared between
+    requests (its read position and chunk cache are per request)."""
     return DataAzureClient().download_run_file(filepath)
 
 
 h5grove_fastapi.settings.add_filepath_resolver(resolve_filepath)
+# /data and /stats refuse (413) selections larger than this.
+h5grove_fastapi.settings.max_selection_bytes = get_max_selection_bytes()
