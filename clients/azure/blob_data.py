@@ -38,6 +38,7 @@ from .data import (
     _generate_base_dir_path,
     _get_projects_path,
 )
+from .stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
 from .utils import get_download_content_disposition, iterate_blocking
 
 
@@ -184,7 +185,13 @@ class BlobDataAzureClient(BlobAzureClient, AbstractDataClient):
         async for blob in iterate_blocking(blobs):
             if blob.name.endswith("/"):
                 continue
-            blob_client = self.container_client.get_blob_client(blob.name)
+            blob_client = BlobClient.from_connection_string(
+                self._storage_connection_string,
+                container_name=self.container_name,
+                blob_name=blob.name,
+                max_single_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
+                max_chunk_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
+            )
             yield asyncio.to_thread(blob_client.download_blob)
 
     def download_run_file(

@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
@@ -7,6 +8,7 @@ from pytest import MonkeyPatch
 
 from clients.azure.blob_data import BlobDataAzureClient
 from clients.azure.data import FolderCreationError, RunDataNotFound
+from clients.azure.stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
 from clients.data_client import ProjectDataDirectoryNotFound
 from data_lifecycle.storage_types import StorageRole
 from path import IncorrectDataFilePath
@@ -506,4 +508,39 @@ def test_get_run_files_folders_lists_sub_folder(
 
     hot_client.container_client.list_blob_names.assert_called_once_with(
         name_starts_with="projects/my-project/runs/run1/raw_data/sub/dir/"
+    )
+
+
+def test_iter_project_run_files_async_bounds_download_segment_size(
+    hot_client: BlobDataAzureClient,
+    monkeypatch: MonkeyPatch,
+):
+    monkeypatch.setenv("DATA_PROJECTS_LOCATION_PREFIX", "projects")
+    hot_client._storage_connection_string = "connection-string"
+    hot_client.container_client = MagicMock()
+    hot_client.container_client.list_blob_names.return_value = iter(
+        ["projects/my-project/runs/run1/raw_data/file.txt"]
+    )
+    blob = SimpleNamespace(name="projects/my-project/runs/run1/raw_data/file.txt")
+    hot_client.container_client.list_blobs.return_value = iter([blob])
+
+    async def collect():
+        files = hot_client.iter_project_run_files_async(
+            "My Project", "run1", "raw_data"
+        )
+        downloads = [download async for download in files]
+        for download in downloads:
+            download.close()
+        return downloads
+
+    with patch("clients.azure.blob_data.BlobClient") as blob_client_cls:
+        downloads = asyncio.run(collect())
+
+    assert len(downloads) == 1
+    blob_client_cls.from_connection_string.assert_called_once_with(
+        "connection-string",
+        container_name="hot-container",
+        blob_name=blob.name,
+        max_single_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
+        max_chunk_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
     )

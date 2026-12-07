@@ -39,6 +39,7 @@ from ..data_models import (
     TokenPermissions,
 )
 from ._storage import BaseStorageAzureClient
+from .stream import RUN_DATA_DOWNLOAD_SEGMENT_SIZE
 from .utils import get_download_content_disposition
 
 load_dotenv()
@@ -617,6 +618,8 @@ class DataAzureClient(BaseStorageAzureClient, AbstractDataClient):
                 conn_str=self._storage_connection_string,
                 share_name=self.share_name,
                 file_path=file.path,
+                max_single_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
+                max_chunk_get_size=RUN_DATA_DOWNLOAD_SEGMENT_SIZE,
             )
             yield asyncio.to_thread(file_client.download_file)
 
