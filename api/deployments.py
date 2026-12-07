@@ -8,6 +8,7 @@ from clients.azure.config import ConfigAzureClient
 from clients.azure.vm import DeploymentNotFound
 from clients.guacamole import GuacamoleClient
 from dependencies import (
+    ProjectSlug,
     get_config_azure_client,
     get_guacamole_client,
     get_vm_azure_client,
@@ -22,7 +23,8 @@ router = APIRouter(prefix="/deployments", tags=["deployments"])
     dependencies=[Depends(verify_project_membership)],
 )
 def get_deployment_status(
-    project_slug: str, azure_client: VMAzureClient = Depends(get_vm_azure_client)
+    project_slug: ProjectSlug,
+    azure_client: VMAzureClient = Depends(get_vm_azure_client),
 ):
     """Get deployment status about a VM being deployed."""
     try:
@@ -38,7 +40,7 @@ def get_deployment_status(
     dependencies=[Depends(verify_project_membership)],
 )
 def deploy_vm(
-    project_slug: str,
+    project_slug: ProjectSlug,
     background_tasks: BackgroundTasks,
     vm_client: VMAzureClient = Depends(get_vm_azure_client),
     config_client: ConfigAzureClient = Depends(get_config_azure_client),

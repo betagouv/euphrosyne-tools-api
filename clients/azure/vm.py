@@ -199,7 +199,8 @@ class VMAzureClient:
         project_deployments = [
             deployment
             for deployment in deployments
-            if _get_project_name_from_deployment(deployment.name) == project_name  # type: ignore
+            if _get_project_name_from_deployment(deployment.name)  # type: ignore
+            == slugify(project_name)
         ]
 
         def sort_func(deployment: DeploymentExtended) -> datetime.datetime:

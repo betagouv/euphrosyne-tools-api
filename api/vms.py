@@ -7,7 +7,7 @@ from auth import verify_admin_permission, verify_project_membership
 from clients.azure import VMAzureClient
 from clients.azure.vm import VMNotFound
 from clients.guacamole import GuacamoleClient, GuacamoleConnectionNotFound
-from dependencies import get_guacamole_client, get_vm_azure_client
+from dependencies import ProjectSlug, get_guacamole_client, get_vm_azure_client
 
 router = APIRouter(prefix="/vms", tags=["vms"])
 
@@ -42,7 +42,7 @@ def list_image_definitions(
     dependencies=[Depends(verify_project_membership)],
 )
 def get_vm(
-    project_slug: str,
+    project_slug: ProjectSlug,
     azure_client: VMAzureClient = Depends(get_vm_azure_client),
 ):
     """Get a specific vm."""
@@ -58,7 +58,7 @@ def get_vm(
     "/{project_slug}", status_code=202, dependencies=[Depends(verify_admin_permission)]
 )
 def delete_vm(
-    project_slug: str,
+    project_slug: ProjectSlug,
     azure_client: VMAzureClient = Depends(get_vm_azure_client),
     guacamole_client: GuacamoleClient = Depends(get_guacamole_client),
 ):
