@@ -61,6 +61,10 @@ class GuacamoleClient:
             f"{self._guamacole_root_url}/api/tokens",
             # Guacamole reads HTTP Basic credentials when no form fields are sent.
             auth=(username, password),
+            # Guacamole 1.6 answers 500 to a POST without a form content type,
+            # so declare an empty form body.
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            data="",
             timeout=5,
         )
 

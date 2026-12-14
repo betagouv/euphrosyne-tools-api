@@ -40,7 +40,9 @@ def test_get_token(client: GuacamoleClient):
         # WAF can let the call through on its Authorization header.
         kwargs = requests_mock.post.call_args.kwargs
         assert kwargs["auth"] == ("1", "abc")
-        assert "data" not in kwargs
+        assert not kwargs["data"]
+        # Without a form content type, Guacamole 1.6 answers 500.
+        assert kwargs["headers"]["Content-Type"] == "application/x-www-form-urlencoded"
 
 
 @pytest.mark.parametrize(
