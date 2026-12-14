@@ -36,6 +36,64 @@ def test_get_token(client: GuacamoleClient):
         requests_mock.post.return_value = token_response
         assert client._get_token(username="1", password="abc") == "token"
 
+        # Credentials go in HTTP Basic auth, not in a form body, so that the
+        # WAF can let the call through on its Authorization header.
+        kwargs = requests_mock.post.call_args.kwargs
+        assert kwargs["auth"] == ("1", "abc")
+        assert "data" not in kwargs
+
+
+@pytest.mark.parametrize(
+    "method,call,get_json",
+    [
+        (
+            "get",
+            lambda c: c.get_connection_by_name("test-02"),
+            GUACAMOLE_CONNECTION_LIST_RESPONSE,
+        ),
+        (
+            "post",
+            lambda c: c.create_connection("name", "ip", "user", "pwd"),
+            None,
+        ),
+        (
+            "delete",
+            lambda c: c.delete_connection("test-02"),
+            GUACAMOLE_CONNECTION_LIST_RESPONSE,
+        ),
+        ("patch", lambda c: c.assign_user_to_connection("1", "user"), None),
+        ("post", lambda c: c.create_user_if_absent("user"), None),
+        (
+            "get",
+            lambda c: c.get_connections_and_groups(),
+            GUACAMOLE_CONNECTIONS_AND_GROUPS_RESPONSE,
+        ),
+    ],
+)
+def test_api_calls_send_token_in_header(
+    client: GuacamoleClient, method, call, get_json
+):
+    """The admin token travels in the Guacamole-Token header, never in the URL:
+    it stays out of proxy logs and lets the WAF recognize API calls."""
+    with (
+        patch.object(client, "_get_admin_token", return_value="admin-token"),
+        patch("clients.guacamole.client.requests") as requests_mock,
+    ):
+        # A failed GET makes create_user_if_absent go on to create the user.
+        requests_mock.get.return_value = MagicMock(
+            ok=get_json is not None, json=MagicMock(return_value=get_json)
+        )
+        call(client)
+
+        requests_made = [
+            *requests_mock.get.call_args_list,
+            *getattr(requests_mock, method).call_args_list,
+        ]
+        assert getattr(requests_mock, method).called
+        for request in requests_made:
+            assert request.kwargs["headers"] == {"Guacamole-Token": "admin-token"}
+            assert "token" not in request.args[0]
+
 
 @patch.dict(
     os.environ,
