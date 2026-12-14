@@ -41,6 +41,12 @@ class GuacamoleAuthenticationError(GuacamoleHttpError):
     pass
 
 
+def _token_headers(token: str) -> dict[str, str]:
+    """Send the auth token in a header rather than in the URL, so that it stays
+    out of proxy logs and lets the WAF recognize API calls."""
+    return {"Guacamole-Token": token}
+
+
 class GuacamoleClient:
     """Provides functions to interact with Guacamole REST API.
     Guacamole REST API doc is available at :
@@ -53,7 +59,8 @@ class GuacamoleClient:
     def _get_token(self, username: str, password: str) -> str:
         response = requests.post(
             f"{self._guamacole_root_url}/api/tokens",
-            data={"username": username, "password": password},
+            # Guacamole reads HTTP Basic credentials when no form fields are sent.
+            auth=(username, password),
             timeout=5,
         )
 
@@ -76,7 +83,8 @@ class GuacamoleClient:
     def get_connection_by_name(self, name: str) -> str:
         token = self._get_admin_token()
         response = requests.get(
-            f"{self._guamacole_root_url}/api/session/data/mysql/connections?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/connections",
+            headers=_token_headers(token),
             timeout=5,
         )
         parsed_response = GuacamoleConnectionsListResponse.model_validate(
@@ -117,7 +125,8 @@ class GuacamoleClient:
         )
 
         response = requests.post(
-            f"{self._guamacole_root_url}/api/session/data/mysql/connections?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/connections",
+            headers=_token_headers(token),
             json=input_data.model_dump(by_alias=True),
             timeout=5,
         )
@@ -129,7 +138,8 @@ class GuacamoleClient:
         connection_id = self.get_connection_by_name(name)
         response = requests.delete(
             # pylint: disable=line-too-long
-            f"{self._guamacole_root_url}/api/session/data/mysql/connections/{connection_id}?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/connections/{connection_id}",
+            headers=_token_headers(token),
             timeout=5,
         )
         if response.ok:
@@ -142,7 +152,8 @@ class GuacamoleClient:
         token = self._get_admin_token()
         # pylint: disable=line-too-long
         return requests.patch(
-            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}/permissions?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}/permissions",
+            headers=_token_headers(token),
             json=[
                 GuacamoleUserPermissionInput(
                     op="add",
@@ -157,7 +168,8 @@ class GuacamoleClient:
         token = self._get_admin_token()
 
         user_detail_resp = requests.get(
-            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/users/{username}",
+            headers=_token_headers(token),
             timeout=5,
         )
         if not user_detail_resp.ok:
@@ -167,7 +179,8 @@ class GuacamoleClient:
 
             input_data = GuacamoleCreateUserInput(username=username, password=password)
             requests.post(
-                f"{self._guamacole_root_url}/api/session/data/mysql/users?token={token}",
+                f"{self._guamacole_root_url}/api/session/data/mysql/users",
+                headers=_token_headers(token),
                 json=input_data.model_dump(by_alias=True),
                 timeout=5,
             )
@@ -187,7 +200,8 @@ class GuacamoleClient:
         token = self._get_admin_token()
 
         resp = requests.get(
-            f"{self._guamacole_root_url}/api/session/data/mysql/connectionGroups/ROOT/tree?token={token}",
+            f"{self._guamacole_root_url}/api/session/data/mysql/connectionGroups/ROOT/tree",
+            headers=_token_headers(token),
             timeout=5,
         )
 
